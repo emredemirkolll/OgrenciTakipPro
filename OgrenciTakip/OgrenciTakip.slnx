@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="OgrenciTakip.Business/OgrenciTakip.Business.csproj" />
+  <Project Path="OgrenciTakip.Data/OgrenciTakip.Data.csproj" />
+  <Project Path="OgrenciTakip.UI/OgrenciTakip.UI.csproj" />
+</Solution>
