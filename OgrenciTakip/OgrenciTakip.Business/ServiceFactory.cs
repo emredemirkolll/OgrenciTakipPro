@@ -20,5 +20,11 @@ namespace OgrenciTakip.Business
             var db = CreateDbContext(connectionString);
             return new AuthService(db);
         }
+
+        public static StudentManagementService CreateStudentManagementService(string connectionString)
+        {
+            var db = CreateDbContext(connectionString);
+            return new StudentManagementService(db);
+        }
     }
 }

@@ -1,5 +1,7 @@
 ﻿using Krypton.Toolkit;
+using OgrenciTakip.Business;
 using OgrenciTakip.Data.Entities;
+using OgrenciTakip.UI.Views;
 using ReaLTaiizor.Controls;
 using System;
 using System.Drawing;
@@ -11,13 +13,15 @@ namespace OgrenciTakip.UI
     public partial class FrmMain : KryptonForm
     {
         private readonly User _currentUser;
+        private readonly string _connectionString;
         private Panel _pnlSidebar = null!;
         private Panel _pnlContent = null!;
         private Label _lblPageHeader = null!;
 
-        public FrmMain(User currentUser)
+        public FrmMain(User currentUser, string connectionString)
         {
             _currentUser = currentUser;
+            _connectionString = connectionString;
             BuildDashboardShell();
         }
 
@@ -34,7 +38,7 @@ namespace OgrenciTakip.UI
             this.Text = $"Öğrenci Takip Pro — {rolMetni}";
             this.WindowState = FormWindowState.Maximized;
             this.MinimumSize = new Size(1024, 680);
-            this.PaletteMode = PaletteMode.Microsoft365White;
+            this.PaletteMode = PaletteMode.Microsoft365Blue;
 
             _pnlSidebar = new Panel
             {
@@ -69,7 +73,7 @@ namespace OgrenciTakip.UI
 
             if (_currentUser.Role == UserRole.Admin || _currentUser.Role == UserRole.Coach)
             {
-                AddMenuButton("Öğrenci Yönetimi", ref topY, () => ShowPlaceholderView("Öğrenci Yönetimi", "Öğrenci listesi, yeni kayıt ve koç eşleştirme ekranı."));
+                AddMenuButton("Öğrenci Yönetimi", ref topY, OpenStudentManagement);
                 AddMenuButton("Haftalık Planlar", ref topY, () => ShowPlaceholderView("Haftalık Çalışma Planları", "Ders ve soru hedefi atama modülü."));
             }
 
@@ -79,9 +83,8 @@ namespace OgrenciTakip.UI
             var btnLogout = new HopeButton
             {
                 Text = "Oturumu Kapat",
-                Size = new Size(200, 38),
-                Location = new Point(20, this.ClientSize.Height - 60),
-                Anchor = AnchorStyles.Bottom | AnchorStyles.Left,
+                Size = new Size(208, 38),
+                Location = new Point(16, topY + 24),
                 PrimaryColor = Color.FromArgb(220, 38, 38),
                 Font = new Font("Segoe UI", 9.5F, FontStyle.Bold)
             };
@@ -120,7 +123,7 @@ namespace OgrenciTakip.UI
             this.Controls.Add(pnlTopBar);
             this.Controls.Add(_pnlSidebar);
 
-            ShowPlaceholderView("Genel Bakış", $"Hoş geldin {_currentUser.FullName}! Ticari lisans maliyeti sıfır olan Krypton + ReaLTaiizor arayüzüne başarıyla geçildi.");
+            ShowPlaceholderView("Genel Bakış", $"Hoş geldin {_currentUser.FullName}! Sol menüden modüllere geçiş yapabilirsin.");
         }
 
         private void AddMenuButton(string text, ref int topY, Action onClick)
@@ -138,6 +141,16 @@ namespace OgrenciTakip.UI
             topY += 46;
         }
 
+        private void OpenStudentManagement()
+        {
+            _lblPageHeader.Text = "Öğrenci Yönetimi";
+            _pnlContent.Controls.Clear();
+
+            var studentService = ServiceFactory.CreateStudentManagementService(_connectionString);
+            var view = new UcStudentManagement(studentService, _currentUser);
+            _pnlContent.Controls.Add(view);
+        }
+
         private void ShowPlaceholderView(string title, string description)
         {
             _lblPageHeader.Text = title;
@@ -147,7 +160,7 @@ namespace OgrenciTakip.UI
             {
                 Location = new Point(24, 24),
                 Size = new Size(760, 180),
-                PaletteMode = PaletteMode.Microsoft365White
+                PaletteMode = PaletteMode.Microsoft365Blue
             };
 
             var lblDesc = new Label

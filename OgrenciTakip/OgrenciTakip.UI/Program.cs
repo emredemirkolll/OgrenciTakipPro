@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using OgrenciTakip.Business;
 using System;
-using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -31,7 +30,7 @@ namespace OgrenciTakip.UI
                 if (loginForm.ShowDialog() != DialogResult.OK || loginForm.AuthenticatedUser == null)
                     break;
 
-                using var mainForm = new FrmMain(loginForm.AuthenticatedUser);
+                using var mainForm = new FrmMain(loginForm.AuthenticatedUser, connString);
                 var mainResult = mainForm.ShowDialog();
                 if (mainResult != DialogResult.Retry)
                     break;

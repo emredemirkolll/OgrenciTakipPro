@@ -31,14 +31,14 @@ namespace OgrenciTakip.UI
             this.StartPosition = FormStartPosition.CenterScreen;
             this.FormBorderStyle = FormBorderStyle.FixedSingle;
             this.MaximizeBox = false;
-            this.PaletteMode = PaletteMode.Microsoft365White;
+            this.PaletteMode = PaletteMode.Microsoft365Blue;
             this.BackColor = Color.FromArgb(245, 247, 250);
 
             var cardPanel = new KryptonPanel
             {
                 Location = new Point(25, 20),
                 Size = new Size(394, 385),
-                PaletteMode = PaletteMode.Microsoft365White
+                PaletteMode = PaletteMode.Microsoft365Blue
             };
 
             var lblTitle = new Label
