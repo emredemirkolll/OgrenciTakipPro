@@ -1,0 +1,19 @@
+# Visual Studio & .NET Derleme Dosyalari
+.vs/
+bin/
+obj/
+*.user
+*.suo
+*.cache
+
+# SQLite Veritabani Dosyalari
+*.db
+*.db-wal
+*.db-shm
+
+# Gizli Yapilandirma ve API Anahtarlari
+appsettings.json
+appsettings.*.json
+
+# Yerel Egitim Medya Klasoru
+ContentStorage/
