@@ -36,6 +36,11 @@ namespace OgrenciTakip.Business
             var db = CreateDbContext(connectionString);
             return new StudyPlanService(db);
         }
+        public static MockExamService CreateMockExamService(string connectionString)
+        {
+            var db = CreateDbContext(connectionString);
+            return new MockExamService(db);
+        }
     }
 
 }   

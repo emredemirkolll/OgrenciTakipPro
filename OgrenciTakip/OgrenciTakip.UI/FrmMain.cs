@@ -80,7 +80,7 @@ namespace OgrenciTakip.UI
 
             AddMenuButton("Haftalık Planlar", ref topY, OpenStudyPlan);
             AddMenuButton("AI Soru Üret & Çöz", ref topY, OpenAiQuizEngine);
-            AddMenuButton("Deneme & Analiz", ref topY, () => ShowPlaceholderView("Deneme Sınavı Analizi", "Net değişimleri ve konu bazlı başarı grafikleri."));
+            AddMenuButton("Deneme & Analiz", ref topY, OpenMockExams);
 
             var btnLogout = new HopeButton
             {
@@ -170,6 +170,16 @@ namespace OgrenciTakip.UI
 
             var quizService = ServiceFactory.CreateAiQuizService(_connectionString, _geminiApiKey);
             var view = new UcAiQuizEngine(quizService, _currentUser);
+            _pnlContent.Controls.Add(view);
+        }
+
+        private void OpenMockExams()
+        {
+            _lblPageHeader.Text = "Deneme Sınavı & Net Analizi";
+            _pnlContent.Controls.Clear();
+
+            var examService = ServiceFactory.CreateMockExamService(_connectionString);
+            var view = new UcMockExams(examService, _currentUser);
             _pnlContent.Controls.Add(view);
         }
 

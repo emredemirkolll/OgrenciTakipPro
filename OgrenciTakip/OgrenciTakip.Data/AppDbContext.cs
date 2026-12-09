@@ -17,6 +17,7 @@ namespace OgrenciTakip.Data
         public DbSet<AiQuestionItem> AiQuestionItems => Set<AiQuestionItem>();
 
         public DbSet<StudyTask> StudyTasks => Set<StudyTask>();
+        public DbSet<MockExamResult> MockExamResults => Set<MockExamResult>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
