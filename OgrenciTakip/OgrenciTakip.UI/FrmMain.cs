@@ -14,14 +14,16 @@ namespace OgrenciTakip.UI
     {
         private readonly User _currentUser;
         private readonly string _connectionString;
+        private readonly string _geminiApiKey;
         private Panel _pnlSidebar = null!;
         private Panel _pnlContent = null!;
         private Label _lblPageHeader = null!;
 
-        public FrmMain(User currentUser, string connectionString)
+        public FrmMain(User currentUser, string connectionString, string geminiApiKey)
         {
             _currentUser = currentUser;
             _connectionString = connectionString;
+            _geminiApiKey = geminiApiKey;
             BuildDashboardShell();
         }
 
@@ -77,7 +79,7 @@ namespace OgrenciTakip.UI
                 AddMenuButton("Haftalık Planlar", ref topY, () => ShowPlaceholderView("Haftalık Çalışma Planları", "Ders ve soru hedefi atama modülü."));
             }
 
-            AddMenuButton("AI Soru Üret & Çöz", ref topY, () => ShowPlaceholderView("Yapay Zekâ Soru Motoru", "Gemini destekli otomatik test üretimi ve çözüm ekranı."));
+            AddMenuButton("AI Soru Üret & Çöz", ref topY, OpenAiQuizEngine);
             AddMenuButton("Deneme & Analiz", ref topY, () => ShowPlaceholderView("Deneme Sınavı Analizi", "Net değişimleri ve konu bazlı başarı grafikleri."));
 
             var btnLogout = new HopeButton
@@ -148,6 +150,16 @@ namespace OgrenciTakip.UI
 
             var studentService = ServiceFactory.CreateStudentManagementService(_connectionString);
             var view = new UcStudentManagement(studentService, _currentUser);
+            _pnlContent.Controls.Add(view);
+        }
+
+        private void OpenAiQuizEngine()
+        {
+            _lblPageHeader.Text = "Yapay Zekâ Soru Üret & Çöz";
+            _pnlContent.Controls.Clear();
+
+            var quizService = ServiceFactory.CreateAiQuizService(_connectionString, _geminiApiKey);
+            var view = new UcAiQuizEngine(quizService, _currentUser);
             _pnlContent.Controls.Add(view);
         }
 

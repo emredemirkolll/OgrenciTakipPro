@@ -9,7 +9,7 @@ namespace OgrenciTakip.UI
     internal static class Program
     {
         [STAThread]
-        static async Task Main()
+        static void Main()
         {
             ApplicationConfiguration.Initialize();
 
@@ -20,9 +20,12 @@ namespace OgrenciTakip.UI
 
             string connString = config.GetConnectionString("DefaultConnection")
                                 ?? "Data Source=OgrenciTakip.db";
+            string geminiApiKey = config["Gemini:ApiKey"] ?? string.Empty;
 
             var authService = ServiceFactory.CreateAuthService(connString);
-            await authService.EnsureSeedUsersAsync();
+
+            // Ana UI thread'inin STA modunu korumak için seed işlemini arka planda tamamla
+            Task.Run(() => authService.EnsureSeedUsersAsync()).GetAwaiter().GetResult();
 
             while (true)
             {
@@ -30,7 +33,7 @@ namespace OgrenciTakip.UI
                 if (loginForm.ShowDialog() != DialogResult.OK || loginForm.AuthenticatedUser == null)
                     break;
 
-                using var mainForm = new FrmMain(loginForm.AuthenticatedUser, connString);
+                using var mainForm = new FrmMain(loginForm.AuthenticatedUser, connString, geminiApiKey);
                 var mainResult = mainForm.ShowDialog();
                 if (mainResult != DialogResult.Retry)
                     break;

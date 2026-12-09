@@ -26,5 +26,10 @@ namespace OgrenciTakip.Business
             var db = CreateDbContext(connectionString);
             return new StudentManagementService(db);
         }
+        public static AiQuizService CreateAiQuizService(string connectionString, string apiKey)
+        {
+            var db = CreateDbContext(connectionString);
+            return new AiQuizService(db, apiKey);
+        }
     }
-}
+}   

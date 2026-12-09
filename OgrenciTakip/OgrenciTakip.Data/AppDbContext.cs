@@ -13,6 +13,9 @@ namespace OgrenciTakip.Data
         public DbSet<StudentProfile> StudentProfiles => Set<StudentProfile>();
         public DbSet<CoachStudentAssignment> CoachStudents => Set<CoachStudentAssignment>();
 
+        public DbSet<AiQuizSet> AiQuizSets => Set<AiQuizSet>();
+        public DbSet<AiQuestionItem> AiQuestionItems => Set<AiQuestionItem>();
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
