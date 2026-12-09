@@ -76,9 +76,9 @@ namespace OgrenciTakip.UI
             if (_currentUser.Role == UserRole.Admin || _currentUser.Role == UserRole.Coach)
             {
                 AddMenuButton("Öğrenci Yönetimi", ref topY, OpenStudentManagement);
-                AddMenuButton("Haftalık Planlar", ref topY, () => ShowPlaceholderView("Haftalık Çalışma Planları", "Ders ve soru hedefi atama modülü."));
             }
 
+            AddMenuButton("Haftalık Planlar", ref topY, OpenStudyPlan);
             AddMenuButton("AI Soru Üret & Çöz", ref topY, OpenAiQuizEngine);
             AddMenuButton("Deneme & Analiz", ref topY, () => ShowPlaceholderView("Deneme Sınavı Analizi", "Net değişimleri ve konu bazlı başarı grafikleri."));
 
@@ -150,6 +150,16 @@ namespace OgrenciTakip.UI
 
             var studentService = ServiceFactory.CreateStudentManagementService(_connectionString);
             var view = new UcStudentManagement(studentService, _currentUser);
+            _pnlContent.Controls.Add(view);
+        }
+
+        private void OpenStudyPlan()
+        {
+            _lblPageHeader.Text = "Haftalık Çalışma Planı & Görev Takibi";
+            _pnlContent.Controls.Clear();
+
+            var planService = ServiceFactory.CreateStudyPlanService(_connectionString);
+            var view = new UcStudyPlan(planService, _currentUser);
             _pnlContent.Controls.Add(view);
         }
 

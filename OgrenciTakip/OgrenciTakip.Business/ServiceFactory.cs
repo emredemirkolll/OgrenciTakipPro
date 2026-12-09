@@ -31,5 +31,11 @@ namespace OgrenciTakip.Business
             var db = CreateDbContext(connectionString);
             return new AiQuizService(db, apiKey);
         }
+        public static StudyPlanService CreateStudyPlanService(string connectionString)
+        {
+            var db = CreateDbContext(connectionString);
+            return new StudyPlanService(db);
+        }
     }
+
 }   
