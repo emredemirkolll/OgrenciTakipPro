@@ -59,6 +59,7 @@ public class FrmMain : Form
         _btnToggleSidebar.Click += (_, _) => SetSidebarExpanded(!_sidebarExpanded);
 
         _lblBrand.Text = Branding.AppName.ToUpper(new System.Globalization.CultureInfo("tr-TR"));
+        _lblBrand.AutoSize = true;
         _lblBrand.Location = new Point(104, 18);
         _lblBrand.ForeColor = Color.White;
         _lblBrand.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
@@ -112,6 +113,7 @@ public class FrmMain : Form
         _btnBack.Cursor = Cursors.Hand;
         _btnBack.Click += (_, _) => GoBack();
 
+        _lblPageTitle.AutoSize = true;
         _lblPageTitle.Text = "Ana Sayfa";
         _lblPageTitle.Location = new Point(118, 15);
         _lblPageTitle.Font = new Font("Segoe UI", 12, FontStyle.Bold);
@@ -119,6 +121,7 @@ public class FrmMain : Form
 
         var lblUser = new Label
         {
+            AutoSize = true,
             Text = $"{session.FullName} ({session.RoleName})",
             Dock = DockStyle.Right,
             Padding = new Padding(0, 10, 12, 0)
@@ -141,28 +144,28 @@ public class FrmMain : Form
         Controls.Add(_sideBar);
 
         // İlk sekme her zaman Ana Sayfa
-        AddMenuItem("🏠", "Ana Sayfa", Placeholder);
+        AddMenuItem("🏠", "Ana Sayfa", () => new HomeDashboardControl(_services.Dashboard, _services.Planner, _services.Exams, _session, NavigateToTitle));
 
         if (session.IsAdmin)
         {
-            AddMenuItem("👥", "Kullanıcı Yönetimi", Placeholder);
-            AddMenuItem("🎓", "Öğrenciler", Placeholder);
-            AddMenuItem("🧭", "Koçlar", Placeholder);
+            AddMenuItem("👥", "Kullanıcı Yönetimi", () => new FrmUsers(services.Users, services.Auth, session));
+            AddMenuItem("🎓", "Öğrenciler", () => new FrmStudents(services.Students, session));
+            AddMenuItem("🧭", "Koçlar", () => new FrmCoaches(services.Students, session));
             AddMenuItem("📚", "Dersler ve Konular", Placeholder);
             AddMenuItem("📅", "Programım", Placeholder);
             AddMenuItem("📊", "Deneme Sonuçları", Placeholder);
             AddMenuItem("💬", "Koçluk", Placeholder);
-            AddMenuItem("📢", "Duyurular", Placeholder);
+            AddMenuItem("📢", "Duyurular", () => new FrmAnnouncements(services.Planner, session));
             AddMenuItem("⚙️", "Ayarlar", Placeholder);
         }
         else if (session.IsCoach)
         {
-            AddMenuItem("🎓", "Öğrencilerim", Placeholder);
+            AddMenuItem("🎓", "Öğrencilerim", () => new FrmStudents(services.Students, session));
             AddMenuItem("📅", "Programım", Placeholder);
             AddMenuItem("📚", "Dersler ve Konular", Placeholder);
             AddMenuItem("📊", "Deneme Sonuçları", Placeholder);
             AddMenuItem("💬", "Koçluk", Placeholder);
-            AddMenuItem("📢", "Duyurular", Placeholder);
+            AddMenuItem("📢", "Duyurular", () => new FrmAnnouncements(services.Planner, session));
             AddMenuItem("⚙️", "Ayarlar", Placeholder);
         }
         else if (session.IsStudent)
@@ -176,7 +179,7 @@ public class FrmMain : Form
             AddMenuItem("📕", "Hata Defteri", Placeholder);
             AddMenuItem("⏳", "Pomodoro", Placeholder);
             AddMenuItem("💬", "Koçluk", Placeholder);
-            AddMenuItem("📢", "Duyurular", Placeholder);
+            AddMenuItem("📢", "Duyurular", () => new FrmAnnouncements(services.Planner, session));
             AddMenuItem("⚙️", "Ayarlar", Placeholder);
         }
 
