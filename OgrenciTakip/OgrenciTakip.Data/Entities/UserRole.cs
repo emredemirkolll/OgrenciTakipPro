@@ -1,9 +1,8 @@
-﻿namespace OgrenciTakip.Data.Entities
+﻿namespace OgrenciTakip.Data.Entities;
+
+public enum UserRole
 {
-    public enum UserRole
-    {
-        Admin = 1,   // Yönetici
-        Coach = 2,   // Koç
-        Student = 3  // Öğrenci
-    }
+    Admin = 1,
+    Coach = 2,
+    Student = 3
 }

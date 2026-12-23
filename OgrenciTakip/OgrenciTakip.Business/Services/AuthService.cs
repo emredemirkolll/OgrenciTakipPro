@@ -2,116 +2,148 @@
 using OgrenciTakip.Business.Security;
 using OgrenciTakip.Data;
 using OgrenciTakip.Data.Entities;
-using System.Threading.Tasks;
 
-namespace OgrenciTakip.Business.Services
+namespace OgrenciTakip.Business.Services;
+
+public class AuthService : IAuthService
 {
-    public class AuthResult
+    private const int MaxFailedAttempts = 5;
+    private static readonly TimeSpan LockDuration = TimeSpan.FromMinutes(1);
+
+    private readonly AppDbContext _db;
+    private readonly Dictionary<string, (int Fails, DateTime LockedUntil)> _attempts =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    public AuthService(AppDbContext db)
     {
-        public bool Success { get; set; }
-        public string ErrorMessage { get; set; } = string.Empty;
-        public User? User { get; set; }
+        _db = db;
     }
 
-    public class AuthService
+    public LoginResult Login(string identifier, string password, UserRole expectedRole)
     {
-        private readonly AppDbContext _db;
+        identifier = (identifier ?? string.Empty).Trim();
+        if (identifier.Length == 0 || string.IsNullOrEmpty(password))
+            return Fail("Kullanıcı bilgisi ve parola gerekli.");
 
-        public AuthService(AppDbContext db)
+        if (_attempts.TryGetValue(identifier, out var attempt) && attempt.LockedUntil > DateTime.UtcNow)
         {
-            _db = db;
+            int seconds = (int)Math.Ceiling((attempt.LockedUntil - DateTime.UtcNow).TotalSeconds);
+            return Fail($"Çok fazla hatalı deneme. {seconds} saniye sonra tekrar deneyin.");
         }
 
-        public async Task EnsureSeedUsersAsync()
+        User? user = FindUser(identifier);
+        if (user is null || !PasswordHasher.Verify(password, user.PasswordHash))
         {
-            await _db.Database.MigrateAsync();
-
-            if (await _db.Users.AnyAsync())
-                return;
-
-            var admin = new User
-            {
-                FullName = "Sistem Yöneticisi",
-                Email = "admin@koclukpro.com",
-                PasswordHash = PasswordHasher.Hash("123456"),
-                Role = UserRole.Admin,
-                IsActive = true
-            };
-
-            var coach = new User
-            {
-                FullName = "Ahmet Koç",
-                Email = "koc@koclukpro.com",
-                PasswordHash = PasswordHasher.Hash("123456"),
-                Role = UserRole.Coach,
-                IsActive = true
-            };
-
-            var studentUser = new User
-            {
-                FullName = "Zeynep Öğrenci",
-                Email = "ogrenci@koclukpro.com",
-                PasswordHash = PasswordHasher.Hash("123456"),
-                Role = UserRole.Student,
-                IsActive = true,
-                StudentProfile = new StudentProfile
-                {
-                    ExamType = "YKS",
-                    GradeLevel = "12. Sınıf",
-                    GoalDescription = "Sayısal İlk 10.000"
-                }
-            };
-
-            _db.Users.AddRange(admin, coach, studentUser);
-            await _db.SaveChangesAsync();
-
-            _db.CoachStudents.Add(new CoachStudentAssignment
-            {
-                CoachUserId = coach.Id,
-                StudentProfileId = studentUser.StudentProfile.Id,
-                IsActive = true
-            });
-            await _db.SaveChangesAsync();
+            RegisterFailure(identifier);
+            return Fail("Giriş bilgileri hatalı.");
         }
 
-        public async Task<AuthResult> LoginAsync(string email, string password)
-        {
-            if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
-            {
-                return new AuthResult
-                {
-                    Success = false,
-                    ErrorMessage = "E-posta ve parola alanları boş bırakılamaz."
-                };
-            }
+        _attempts.Remove(identifier);
 
-            var user = await _db.Users
-                .Include(u => u.StudentProfile)
-                .FirstOrDefaultAsync(u => u.Email == email.Trim());
+        // Aşağıdaki mesajlar sadece parola doğruysa gösterilir.
+        if (!user.IsActive)
+            return Fail("Hesabınız pasif durumda. Lütfen yönetici ile iletişime geçin.");
 
-            if (user == null || !PasswordHasher.Verify(password, user.PasswordHash))
-            {
-                return new AuthResult
-                {
-                    Success = false,
-                    ErrorMessage = "E-posta veya parola hatalı."
-                };
-            }
+        if (user.Role != expectedRole)
+            return Fail($"Bu hesap bir {RoleText.Of(user.Role)} hesabı. Lütfen doğru giriş türünü seçin.");
 
-            if (!user.IsActive)
-            {
-                return new AuthResult
-                {
-                    Success = false,
-                    ErrorMessage = "Hesabınız pasif durumdadır. Yönetici ile iletişime geçin."
-                };
-            }
-
-            return new AuthResult
-            {
-                Success = true,
-                User = user
-            };
-        }
+        var session = new UserSession(user.Id, user.FullName, user.Email, user.Role);
+        return new LoginResult(session, "Giriş başarılı.");
     }
+
+    public OperationResult Register(string fullName, string email, string password, UserRole role)
+    {
+        fullName = (fullName ?? string.Empty).Trim();
+        email = (email ?? string.Empty).Trim();
+
+        if (fullName.Length == 0)
+            return new OperationResult(false, "Ad soyad boş olamaz.");
+        if (!EmailValidator.TryValidate(email, out string emailError))
+            return new OperationResult(false, emailError);
+        if (!PasswordPolicy.TryValidate(password, out string passwordError))
+            return new OperationResult(false, passwordError);
+        if (_db.Users.Any(u => u.Email == email))
+            return new OperationResult(false, "Bu e-posta zaten kayıtlı.");
+
+        var user = new User
+        {
+            FullName = fullName,
+            Email = email,
+            PasswordHash = PasswordHasher.Hash(password),
+            Role = role
+        };
+
+        string message = "Kayıt oluşturuldu.";
+        if (role == UserRole.Student)
+        {
+            string number = NextStudentNumber();
+            user.StudentProfile = new StudentProfile { StudentNumber = number };
+            message = $"Kayıt oluşturuldu. Öğrenci numarası: {number}";
+        }
+
+        _db.Users.Add(user);
+        _db.SaveChanges();
+        return new OperationResult(true, message);
+    }
+
+    public OperationResult ChangePassword(int userId, string currentPassword, string newPassword)
+    {
+        var user = _db.Users.Find(userId);
+        if (user is null)
+            return new OperationResult(false, "Kullanıcı bulunamadı.");
+        if (!PasswordHasher.Verify(currentPassword ?? string.Empty, user.PasswordHash))
+            return new OperationResult(false, "Mevcut parola hatalı.");
+        if (!PasswordPolicy.TryValidate(newPassword, out string passwordError))
+            return new OperationResult(false, passwordError);
+
+        user.PasswordHash = PasswordHasher.Hash(newPassword);
+        _db.SaveChanges();
+        return new OperationResult(true, "Parolanız değiştirildi.");
+    }
+
+    private User? FindUser(string identifier)
+    {
+        if (identifier.Contains('@'))
+            return _db.Users.FirstOrDefault(u => u.Email == identifier);
+
+        // Öğrenci numarası ile giriş
+        var profile = _db.StudentProfiles
+            .Include(s => s.User)
+            .FirstOrDefault(s => s.StudentNumber == identifier);
+        return profile?.User;
+    }
+
+    // Öğrenci numarası: yıl + 4 haneli sıra (örn. 20260001)
+    private string NextStudentNumber()
+    {
+        string prefix = DateTime.Today.Year.ToString();
+        int max = _db.StudentProfiles
+            .Where(s => s.StudentNumber.StartsWith(prefix))
+            .Select(s => s.StudentNumber)
+            .AsEnumerable()
+            .Select(n => int.TryParse(n.Substring(prefix.Length), out int v) ? v : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+
+        int next = max + 1;
+        string candidate;
+        do
+        {
+            candidate = prefix + next.ToString("D4");
+            next++;
+        } while (_db.StudentProfiles.Any(s => s.StudentNumber == candidate));
+
+        return candidate;
+    }
+
+    private void RegisterFailure(string identifier)
+    {
+        _attempts.TryGetValue(identifier, out var current);
+        int fails = current.Fails + 1;
+        _attempts[identifier] = fails >= MaxFailedAttempts
+            ? (0, DateTime.UtcNow.Add(LockDuration))
+            : (fails, DateTime.MinValue);
+    }
+
+    private static LoginResult Fail(string message) => new LoginResult(null, message);
 }
