@@ -151,9 +151,9 @@ public class FrmMain : Form
             AddMenuItem("👥", "Kullanıcı Yönetimi", () => new FrmUsers(services.Users, services.Auth, session));
             AddMenuItem("🎓", "Öğrenciler", () => new FrmStudents(services.Students, session));
             AddMenuItem("🧭", "Koçlar", () => new FrmCoaches(services.Students, session));
-            AddMenuItem("📚", "Dersler ve Konular", Placeholder);
-            AddMenuItem("📅", "Programım", Placeholder);
-            AddMenuItem("📊", "Deneme Sonuçları", Placeholder);
+            AddMenuItem("📚", "Dersler ve Konular", () => new FrmCourses(services.Catalog, session));
+            AddMenuItem("📅", "Programım", () => new FrmPlanner(services.Planner, services.Catalog, services.Students, session));
+            AddMenuItem("📊", "Deneme Sonuçları", () => new FrmExams(services.Exams, session));
             AddMenuItem("💬", "Koçluk", Placeholder);
             AddMenuItem("📢", "Duyurular", () => new FrmAnnouncements(services.Planner, session));
             AddMenuItem("⚙️", "Ayarlar", Placeholder);
@@ -161,9 +161,9 @@ public class FrmMain : Form
         else if (session.IsCoach)
         {
             AddMenuItem("🎓", "Öğrencilerim", () => new FrmStudents(services.Students, session));
-            AddMenuItem("📅", "Programım", Placeholder);
-            AddMenuItem("📚", "Dersler ve Konular", Placeholder);
-            AddMenuItem("📊", "Deneme Sonuçları", Placeholder);
+            AddMenuItem("📅", "Programım", () => new FrmPlanner(services.Planner, services.Catalog, services.Students, session));
+            AddMenuItem("📚", "Dersler ve Konular", () => new FrmCourses(services.Catalog, session));
+            AddMenuItem("📊", "Deneme Sonuçları", () => new FrmExams(services.Exams, session));
             AddMenuItem("💬", "Koçluk", Placeholder);
             AddMenuItem("📢", "Duyurular", () => new FrmAnnouncements(services.Planner, session));
             AddMenuItem("⚙️", "Ayarlar", Placeholder);
@@ -172,9 +172,9 @@ public class FrmMain : Form
         {
             AddMenuItem("🤖", "AI Soru Üret ve Çöz", Placeholder);
             AddMenuItem("📘", "Konu İlerlemesi", Placeholder);
-            AddMenuItem("📅", "Programım", Placeholder);
+            AddMenuItem("📅", "Programım", () => new FrmPlanner(services.Planner, services.Catalog, services.Students, session));
             AddMenuItem("⏱️", "Günlük Soru Takibi", Placeholder);
-            AddMenuItem("📊", "Denemelerim", Placeholder);
+            AddMenuItem("📊", "Denemelerim", () => new FrmExams(services.Exams, session));
             AddMenuItem("📈", "Performans Raporu", Placeholder);
             AddMenuItem("📕", "Hata Defteri", Placeholder);
             AddMenuItem("⏳", "Pomodoro", Placeholder);

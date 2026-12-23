@@ -110,6 +110,25 @@ public static class UiTheme
         };
     }
 
+    public static void AddIconColumn(DataGridView grid, string glyph, Color color, Action onClick)
+    {
+        var icon = new DataGridViewTextBoxColumn
+        {
+            HeaderText = "",
+            AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
+            Width = 42
+        };
+        icon.DefaultCellStyle.NullValue = glyph;
+        icon.DefaultCellStyle.ForeColor = color;
+        icon.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        grid.Columns.Add(icon);
+
+        grid.CellClick += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && e.ColumnIndex == icon.Index) onClick();
+        };
+    }
+
     public static GraphicsPath CreateRoundPath(Rectangle rect, int radius)
     {
         int d = Math.Max(2, radius * 2);
