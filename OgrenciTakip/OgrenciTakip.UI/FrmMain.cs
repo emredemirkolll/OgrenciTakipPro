@@ -154,9 +154,9 @@ public class FrmMain : Form
             AddMenuItem("📚", "Dersler ve Konular", () => new FrmCourses(services.Catalog, session));
             AddMenuItem("📅", "Programım", () => new FrmPlanner(services.Planner, services.Catalog, services.Students, session));
             AddMenuItem("📊", "Deneme Sonuçları", () => new FrmExams(services.Exams, session));
-            AddMenuItem("💬", "Koçluk", Placeholder);
+            AddMenuItem("💬", "Koçluk", () => new FrmCoaching(services.Planner, services.Students, session));
             AddMenuItem("📢", "Duyurular", () => new FrmAnnouncements(services.Planner, session));
-            AddMenuItem("⚙️", "Ayarlar", Placeholder);
+            AddMenuItem("⚙️", "Ayarlar", () => new FrmSettings(services.Planner, services.Auth, session));
         }
         else if (session.IsCoach)
         {
@@ -164,23 +164,23 @@ public class FrmMain : Form
             AddMenuItem("📅", "Programım", () => new FrmPlanner(services.Planner, services.Catalog, services.Students, session));
             AddMenuItem("📚", "Dersler ve Konular", () => new FrmCourses(services.Catalog, session));
             AddMenuItem("📊", "Deneme Sonuçları", () => new FrmExams(services.Exams, session));
-            AddMenuItem("💬", "Koçluk", Placeholder);
+            AddMenuItem("💬", "Koçluk", () => new FrmCoaching(services.Planner, services.Students, session));
             AddMenuItem("📢", "Duyurular", () => new FrmAnnouncements(services.Planner, session));
-            AddMenuItem("⚙️", "Ayarlar", Placeholder);
+            AddMenuItem("⚙️", "Ayarlar", () => new FrmSettings(services.Planner, services.Auth, session));
         }
         else if (session.IsStudent)
         {
             AddMenuItem("🤖", "AI Soru Üret ve Çöz", Placeholder);
-            AddMenuItem("📘", "Konu İlerlemesi", Placeholder);
+            AddMenuItem("📘", "Konu İlerlemesi", () => new FrmTopicProgress(services.Planner, session));
             AddMenuItem("📅", "Programım", () => new FrmPlanner(services.Planner, services.Catalog, services.Students, session));
-            AddMenuItem("⏱️", "Günlük Soru Takibi", Placeholder);
+            AddMenuItem("⏱️", "Günlük Soru Takibi", () => new FrmStudy(services.Catalog, services.Study, session));
             AddMenuItem("📊", "Denemelerim", () => new FrmExams(services.Exams, session));
-            AddMenuItem("📈", "Performans Raporu", Placeholder);
-            AddMenuItem("📕", "Hata Defteri", Placeholder);
+            AddMenuItem("📈", "Performans Raporu", () => new FrmPerformanceReport(services.Study, services.Planner, session));
+            AddMenuItem("📕", "Hata Defteri", () => new FrmMistakes(services.Planner, session));
             AddMenuItem("⏳", "Pomodoro", Placeholder);
-            AddMenuItem("💬", "Koçluk", Placeholder);
+            AddMenuItem("💬", "Koçluk", () => new FrmCoaching(services.Planner, services.Students, session));
             AddMenuItem("📢", "Duyurular", () => new FrmAnnouncements(services.Planner, session));
-            AddMenuItem("⚙️", "Ayarlar", Placeholder);
+            AddMenuItem("⚙️", "Ayarlar", () => new FrmSettings(services.Planner, services.Auth, session));
         }
 
         UpdateBackButton();
