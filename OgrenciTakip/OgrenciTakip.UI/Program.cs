@@ -1,43 +1,44 @@
-using Microsoft.Extensions.Configuration;
-using OgrenciTakip.Business;
-using System;
-using System.Threading.Tasks;
-using System.Windows.Forms;
+﻿using OgrenciTakip.Business;
 
-namespace OgrenciTakip.UI
+namespace OgrenciTakip.UI;
+
+static class Program
 {
-    internal static class Program
+    [STAThread]
+    static void Main()
     {
-        [STAThread]
-        static void Main()
+        ApplicationConfiguration.Initialize();
+
+        // Beklenmeyen hatalarda uygulama kontrolsüz kapanmasın.
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (s, e) =>
+            MessageBox.Show("Beklenmeyen bir hata oluştu:\n" + e.Exception.Message, "Hata",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+
+        AppServices services;
+        try
         {
-            ApplicationConfiguration.Initialize();
+            services = AppBootstrapper.Initialize();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Veritabanı başlatılamadı:\n" + ex.Message, "Hata",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
 
-            var config = new ConfigurationBuilder()
-                .SetBasePath(AppDomain.CurrentDomain.BaseDirectory)
-                .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
-                .Build();
+        // Çıkış yapınca giriş ekranına dönülür. Giriş ekranı kapatılırsa uygulama biter.
+        while (true)
+        {
+            using var login = new FrmLogin(services.Auth);
+            if (login.ShowDialog() != DialogResult.OK || login.Session is null)
+                break;
 
-            string connString = config.GetConnectionString("DefaultConnection")
-                                ?? "Data Source=OgrenciTakip.db";
-            string geminiApiKey = config["Gemini:ApiKey"] ?? string.Empty;
+            using var main = new FrmMain(login.Session, services);
+            Application.Run(main);
 
-            var authService = ServiceFactory.CreateAuthService(connString);
-
-            // Ana UI thread'inin STA modunu korumak için seed işlemini arka planda tamamla
-            Task.Run(() => authService.EnsureSeedUsersAsync()).GetAwaiter().GetResult();
-
-            while (true)
-            {
-                using var loginForm = new FrmLogin(authService);
-                if (loginForm.ShowDialog() != DialogResult.OK || loginForm.AuthenticatedUser == null)
-                    break;
-
-                using var mainForm = new FrmMain(loginForm.AuthenticatedUser, connString, geminiApiKey);
-                var mainResult = mainForm.ShowDialog();
-                if (mainResult != DialogResult.Retry)
-                    break;
-            }
+            if (!main.LoggedOut)
+                break;
         }
     }
 }

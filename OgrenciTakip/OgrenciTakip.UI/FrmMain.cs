@@ -1,545 +1,357 @@
-﻿using Krypton.Toolkit;
-using OgrenciTakip.Business;
-using OgrenciTakip.Data.Entities;
-using OgrenciTakip.UI.Theme;
-using OgrenciTakip.UI.Controls;
-using OgrenciTakip.UI.Views;
-using ReaLTaiizor.Controls;
-using System;
-using System.Collections.Generic;
-using System.Drawing;
-using System.Windows.Forms;
-using Panel = System.Windows.Forms.Panel;
+﻿using OgrenciTakip.Business;
+using OgrenciTakip.Business.Services;
 
-namespace OgrenciTakip.UI
+namespace OgrenciTakip.UI;
+
+public class FrmMain : Form
 {
-    public partial class FrmMain : KryptonForm
+    public bool LoggedOut { get; private set; }
+
+    private const int ExpandedWidth = 236;
+    private const int CollapsedWidth = 62;
+
+    // Bu bölümler başka sayfaya geçince kapanmaz, arka planda canlı kalır (ör. Pomodoro sayacı).
+    private static readonly HashSet<string> KeepAliveTitles = new() { "Pomodoro" };
+
+    private readonly AppServices _services;
+    private readonly UserSession _session;
+
+    private readonly Panel _topBar = new();
+    private readonly Panel _sideBar = new();
+    private readonly Panel _contentHost = new();
+    private readonly FlowLayoutPanel _menuList = new();
+    private readonly Label _lblPageTitle = new();
+    private readonly Label _lblBrand = new();
+    private readonly PictureBox _picLogo = new();
+    private readonly Button _btnToggleSidebar = new();
+    private readonly Button _btnSideLogout = new();
+    private readonly Button _btnBack = new();
+
+    private readonly List<(Button Button, string Icon, string Title, Func<Control> Factory)> _menuItems = new();
+    private readonly Stack<string> _history = new();
+    private readonly Dictionary<string, Control> _keepAlive = new();
+    private Control? _activeView;
+    private string? _currentTitle;
+    private bool _sidebarExpanded = true;
+
+    public FrmMain(UserSession session, AppServices services)
     {
-        private readonly User _currentUser;
-        private readonly string _connectionString;
-        private readonly string _geminiApiKey;
+        _session = session;
+        _services = services;
 
-        private Panel _pnlSidebar = null!;
-        private Panel _pnlContent = null!;
-        private Panel _pnlTopBar = null!;
-        private Label _lblPageHeader = null!;
-        private Label _lblPageSubtitle = null!;
-        private Label _lblDateBadge = null!;
+        Text = $"{Branding.AppName} — {session.FullName} ({session.RoleName})";
+        Icon = Branding.AppIcon;
+        ClientSize = new Size(1240, 730);
+        MinimumSize = new Size(960, 600);
+        StartPosition = FormStartPosition.CenterScreen;
 
-        private bool _isSidebarCollapsed = false;
-        private Label _lblBrandIcon = null!;
-        private Label _lblBrand = null!;
-        private Label _lblProBadge = null!;
-        private Label _lblMenuSection = null!;
-        private Panel _pnlAvatar = null!;
-        private Label _lblAvatar = null!;
-        private Label _lblUserName = null!;
-        private Label _lblUserRole = null!;
-        private HopeButton _btnToggleSidebar = null!;
-        private HopeButton _btnLogout = null!;
+        // 1. Sol yan menü
+        _sideBar.Dock = DockStyle.Left;
+        _sideBar.Width = ExpandedWidth;
+        _sideBar.BackColor = UiTheme.Sidebar;
 
-        private readonly List<(string Key, HopeButton Btn, string Icon, string Label)> _navItems = new();
-        private readonly Dictionary<string, UserControl> _viewCache = new();
+        var sideHeader = new Panel { Dock = DockStyle.Top, Height = 56, BackColor = UiTheme.SidebarDark };
 
-        public FrmMain(User currentUser, string connectionString, string geminiApiKey)
+        _btnToggleSidebar.Text = "☰";
+        _btnToggleSidebar.SetBounds(11, 10, 40, 36);
+        UiTheme.StyleFlatButton(_btnToggleSidebar, UiTheme.NavySoft, Color.White, new Font("Segoe UI", 12, FontStyle.Bold));
+        _btnToggleSidebar.Cursor = Cursors.Hand;
+        _btnToggleSidebar.Click += (_, _) => SetSidebarExpanded(!_sidebarExpanded);
+
+        _lblBrand.Text = Branding.AppName.ToUpper(new System.Globalization.CultureInfo("tr-TR"));
+        _lblBrand.Location = new Point(104, 18);
+        _lblBrand.ForeColor = Color.White;
+        _lblBrand.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+
+        _picLogo.Image = Branding.CreateLogo(34);
+        _picLogo.SizeMode = PictureBoxSizeMode.Zoom;
+        _picLogo.BackColor = Color.Transparent;
+        _picLogo.SetBounds(60, 11, 34, 34);
+        sideHeader.Controls.AddRange(new Control[] { _btnToggleSidebar, _picLogo, _lblBrand });
+
+        var sideFooter = new Panel
         {
-            _currentUser = currentUser;
-            _connectionString = connectionString;
-            _geminiApiKey = geminiApiKey;
+            Dock = DockStyle.Bottom,
+            Height = 56,
+            Padding = new Padding(9, 8, 9, 8),
+            BackColor = UiTheme.SidebarDark
+        };
 
-            AppTheme.EnableDoubleBuffer(this);
-            BuildDashboardShell();
+        _btnSideLogout.Text = "⏻   Çıkış Yap";
+        _btnSideLogout.Dock = DockStyle.Fill;
+        _btnSideLogout.Cursor = Cursors.Hand;
+        UiTheme.StyleFlatButton(_btnSideLogout, UiTheme.LogoutRed, Color.White, new Font("Segoe UI", 9.5f, FontStyle.Bold));
+        _btnSideLogout.Click += (_, _) =>
+        {
+            LoggedOut = true;
+            Close();
+        };
+        sideFooter.Controls.Add(_btnSideLogout);
+
+        _menuList.Dock = DockStyle.Fill;
+        _menuList.FlowDirection = FlowDirection.TopDown;
+        _menuList.WrapContents = false;
+        _menuList.AutoScroll = true;
+        _menuList.Padding = new Padding(9, 10, 9, 8);
+        _menuList.BackColor = Color.Transparent;
+
+        _sideBar.Controls.Add(_menuList);
+        _sideBar.Controls.Add(sideFooter);
+        _sideBar.Controls.Add(sideHeader);
+
+        // 2. Üst bilgi çubuğu (geri tuşu + sayfa başlığı + kullanıcı)
+        _topBar.Dock = DockStyle.Top;
+        _topBar.Height = 54;
+        _topBar.BackColor = Color.White;
+        _topBar.Padding = new Padding(18, 8, 16, 8);
+
+        var topBorder = new Panel { Dock = DockStyle.Bottom, Height = 1, BackColor = UiTheme.BorderSoft };
+
+        _btnBack.Text = "←  Geri";
+        _btnBack.SetBounds(14, 10, 88, 34);
+        _btnBack.Cursor = Cursors.Hand;
+        _btnBack.Click += (_, _) => GoBack();
+
+        _lblPageTitle.Text = "Ana Sayfa";
+        _lblPageTitle.Location = new Point(118, 15);
+        _lblPageTitle.Font = new Font("Segoe UI", 12, FontStyle.Bold);
+        _lblPageTitle.ForeColor = UiTheme.NavyDark;
+
+        var lblUser = new Label
+        {
+            Text = $"{session.FullName} ({session.RoleName})",
+            Dock = DockStyle.Right,
+            Padding = new Padding(0, 10, 12, 0)
+        };
+        lblUser.ForeColor = UiTheme.TextMuted;
+        lblUser.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+
+        _topBar.Controls.Add(_btnBack);
+        _topBar.Controls.Add(_lblPageTitle);
+        _topBar.Controls.Add(lblUser);
+        _topBar.Controls.Add(topBorder);
+
+        // 3. Ana içerik alanı
+        _contentHost.Dock = DockStyle.Fill;
+        _contentHost.BackColor = UiTheme.PageBg;
+        _contentHost.Padding = new Padding(16, 12, 16, 14);
+
+        Controls.Add(_contentHost);
+        Controls.Add(_topBar);
+        Controls.Add(_sideBar);
+
+        // İlk sekme her zaman Ana Sayfa
+        AddMenuItem("🏠", "Ana Sayfa", Placeholder);
+
+        if (session.IsAdmin)
+        {
+            AddMenuItem("👥", "Kullanıcı Yönetimi", Placeholder);
+            AddMenuItem("🎓", "Öğrenciler", Placeholder);
+            AddMenuItem("🧭", "Koçlar", Placeholder);
+            AddMenuItem("📚", "Dersler ve Konular", Placeholder);
+            AddMenuItem("📅", "Programım", Placeholder);
+            AddMenuItem("📊", "Deneme Sonuçları", Placeholder);
+            AddMenuItem("💬", "Koçluk", Placeholder);
+            AddMenuItem("📢", "Duyurular", Placeholder);
+            AddMenuItem("⚙️", "Ayarlar", Placeholder);
+        }
+        else if (session.IsCoach)
+        {
+            AddMenuItem("🎓", "Öğrencilerim", Placeholder);
+            AddMenuItem("📅", "Programım", Placeholder);
+            AddMenuItem("📚", "Dersler ve Konular", Placeholder);
+            AddMenuItem("📊", "Deneme Sonuçları", Placeholder);
+            AddMenuItem("💬", "Koçluk", Placeholder);
+            AddMenuItem("📢", "Duyurular", Placeholder);
+            AddMenuItem("⚙️", "Ayarlar", Placeholder);
+        }
+        else if (session.IsStudent)
+        {
+            AddMenuItem("🤖", "AI Soru Üret ve Çöz", Placeholder);
+            AddMenuItem("📘", "Konu İlerlemesi", Placeholder);
+            AddMenuItem("📅", "Programım", Placeholder);
+            AddMenuItem("⏱️", "Günlük Soru Takibi", Placeholder);
+            AddMenuItem("📊", "Denemelerim", Placeholder);
+            AddMenuItem("📈", "Performans Raporu", Placeholder);
+            AddMenuItem("📕", "Hata Defteri", Placeholder);
+            AddMenuItem("⏳", "Pomodoro", Placeholder);
+            AddMenuItem("💬", "Koçluk", Placeholder);
+            AddMenuItem("📢", "Duyurular", Placeholder);
+            AddMenuItem("⚙️", "Ayarlar", Placeholder);
         }
 
-        private void BuildDashboardShell()
+        UpdateBackButton();
+
+        if (_menuItems.Count > 0)
         {
-            string rolMetni = _currentUser.Role switch
+            var homeItem = _menuItems[0];
+            OpenSection(homeItem.Button, homeItem.Title, homeItem.Factory);
+        }
+    }
+
+    private void AddMenuItem(string icon, string title, Func<Control> factory)
+    {
+        var btn = new Button
+        {
+            Text = $"  {icon}   {title}",
+            Width = ExpandedWidth - 18,
+            Height = 40,
+            Margin = new Padding(0, 0, 0, 5),
+            Cursor = Cursors.Hand
+        };
+        btn.TextAlign = ContentAlignment.MiddleLeft;
+        StyleMenuButton(btn, active: false);
+
+        btn.Click += (_, _) => OpenSection(btn, title, factory);
+
+        _menuItems.Add((btn, icon, title, factory));
+        _menuList.Controls.Add(btn);
+    }
+
+    private void NavigateToTitle(string title)
+    {
+        var match = _menuItems.FirstOrDefault(m => m.Title == title);
+        if (match.Button is not null)
+            OpenSection(match.Button, match.Title, match.Factory);
+    }
+
+    private void GoBack()
+    {
+        while (_history.Count > 0)
+        {
+            string title = _history.Pop();
+            var match = _menuItems.FirstOrDefault(m => m.Title == title);
+            if (match.Button is null) continue;
+
+            OpenSection(match.Button, match.Title, match.Factory, recordHistory: false);
+            break;
+        }
+        UpdateBackButton();
+    }
+
+    private void UpdateBackButton()
+    {
+        bool can = _history.Count > 0;
+        _btnBack.Enabled = can;
+        UiTheme.StyleFlatButton(
+            _btnBack,
+            can ? UiTheme.NavySoft : Color.FromArgb(222, 227, 247),
+            can ? Color.White : Color.FromArgb(150, 158, 195),
+            new Font("Segoe UI", 9.5f, FontStyle.Bold));
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == (Keys.Alt | Keys.Left))
+        {
+            GoBack();
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private void SetSidebarExpanded(bool expanded)
+    {
+        if (_sidebarExpanded == expanded) return;
+        _sidebarExpanded = expanded;
+        _sideBar.Width = _sidebarExpanded ? ExpandedWidth : CollapsedWidth;
+        _lblBrand.Visible = _sidebarExpanded;
+        _picLogo.Visible = _sidebarExpanded;
+        _btnSideLogout.Text = _sidebarExpanded ? "⏻   Çıkış Yap" : "⏻";
+
+        foreach (var (btn, icon, title, _) in _menuItems)
+        {
+            btn.Width = (_sidebarExpanded ? ExpandedWidth : CollapsedWidth) - 18;
+            btn.Text = _sidebarExpanded ? $"  {icon}   {title}" : $" {icon}";
+        }
+    }
+
+    private void OpenSection(Button activeBtn, string title, Func<Control> factory, bool recordHistory = true)
+    {
+        try
+        {
+            Control? cached = null;
+            if (KeepAliveTitles.Contains(title))
+                _keepAlive.TryGetValue(title, out cached);
+
+            bool isNew = cached is null;
+            Control next = cached ?? factory();
+
+            if (_activeView is not null)
             {
-                UserRole.Admin => "Yönetici Hesabı",
-                UserRole.Coach => "Eğitim Koçu",
-                UserRole.Student => "Öğrenci Hesabı",
-                _ => "Kullanıcı"
-            };
-
-            this.Text = $"Öğrenci Takip Pro — {rolMetni}";
-            this.WindowState = FormWindowState.Maximized;
-            this.MinimumSize = new Size(1180, 740);
-            this.PaletteMode = PaletteMode.Microsoft365Blue;
-
-            // 1. DARALTILABİLİR SOL MENÜ (SIDEBAR)
-            _pnlSidebar = new Panel
-            {
-                Dock = DockStyle.Left,
-                Width = 252,
-                BackColor = AppTheme.SidebarBg
-            };
-            AppTheme.EnableDoubleBuffer(_pnlSidebar);
-
-            _lblBrandIcon = new Label
-            {
-                Text = "◆",
-                Font = new Font("Segoe UI", 16F, FontStyle.Bold),
-                ForeColor = AppTheme.PrimaryAccent,
-                Location = new Point(20, 22),
-                AutoSize = true
-            };
-
-            _lblBrand = new Label
-            {
-                Text = "ÖĞRENCİ TAKİP",
-                Font = new Font("Segoe UI", 11F, FontStyle.Bold),
-                ForeColor = Color.White,
-                Location = new Point(46, 25),
-                AutoSize = true
-            };
-
-            _lblProBadge = new Label
-            {
-                Text = "PRO",
-                Font = new Font("Segoe UI", 7F, FontStyle.Bold),
-                ForeColor = Color.White,
-                BackColor = AppTheme.PrimaryAccent,
-                Location = new Point(172, 28),
-                Padding = new Padding(4, 1, 4, 1),
-                AutoSize = true
-            };
-
-            _btnToggleSidebar = new HopeButton
-            {
-                Text = "‹",
-                Size = new Size(28, 28),
-                Location = new Point(214, 22),
-                PrimaryColor = AppTheme.SidebarHover,
-                Font = new Font("Segoe UI", 11F, FontStyle.Bold)
-            };
-            _btnToggleSidebar.Click += (s, e) => ToggleSidebar();
-
-            _pnlSidebar.Controls.AddRange(new Control[] { _lblBrandIcon, _lblBrand, _lblProBadge, _btnToggleSidebar });
-
-            _lblMenuSection = new Label
-            {
-                Text = "ANA MENÜ",
-                Font = new Font("Segoe UI", 7.5F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(100, 116, 139),
-                Location = new Point(22, 74),
-                AutoSize = true
-            };
-            _pnlSidebar.Controls.Add(_lblMenuSection);
-
-            int topY = 98;
-            AddMenuButton("DASH", "⌂", "Genel Bakış", ref topY, OpenDashboardOverview, isDefaultActive: true);
-
-            if (_currentUser.Role == UserRole.Admin || _currentUser.Role == UserRole.Coach)
-            {
-                AddMenuButton("STUDENTS", "☻", "Öğrenci Yönetimi", ref topY, OpenStudentManagement);
+                _contentHost.Controls.Remove(_activeView);
+                if (!_keepAlive.ContainsValue(_activeView))
+                    _activeView.Dispose();
+                _activeView = null;
             }
 
-            AddMenuButton("PLAN", "▦", "Haftalık Planlar", ref topY, OpenStudyPlan);
-            AddMenuButton("CURRICULUM", "≡", "Konu İlerlemesi", ref topY, OpenCurriculumTracker);
-            AddMenuButton("MISTAKE", "✎", "Soru & Hata Defteri", ref topY, OpenQuestionAndMistake);
-            AddMenuButton("AI", "✦", "AI Soru Üret & Çöz", ref topY, OpenAiQuizEngine);
-            AddMenuButton("EXAM", "▲", "Deneme & Analiz", ref topY, OpenMockExams);
-            AddMenuButton("LIBRARY", "❐", "Kitaplığım", ref topY, OpenLibraryTracker);
-            AddMenuButton("FOCUS", "◷", "Odaklanma & Rozetler", ref topY, OpenFocusTimer);
-            AddMenuButton("PROFILE", "⚙", "Profil & Ayarlar", ref topY, OpenProfileSettings);
-
-            // Alt Sabit Profil & Çıkış Alanı
-            var pnlBottomUser = new Panel
+            if (next is Form form)
             {
-                Dock = DockStyle.Bottom,
-                Height = 114,
-                BackColor = AppTheme.SidebarDarker
-            };
-            AppTheme.EnableDoubleBuffer(pnlBottomUser);
-
-            _pnlAvatar = new Panel
-            {
-                Size = new Size(36, 36),
-                Location = new Point(16, 12)
-            };
-            AppTheme.ApplyCardStyle(_pnlAvatar, radius: 18, drawBorder: false);
-            _pnlAvatar.BackColor = AppTheme.PrimaryAccent;
-
-            _lblAvatar = new Label
-            {
-                Text = GetInitials(_currentUser.FullName),
-                Font = new Font("Segoe UI", 10F, FontStyle.Bold),
-                ForeColor = Color.White,
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleCenter
-            };
-            _pnlAvatar.Controls.Add(_lblAvatar);
-
-            _lblUserName = new Label
-            {
-                Text = _currentUser.FullName,
-                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-                ForeColor = Color.White,
-                Location = new Point(60, 11),
-                Size = new Size(176, 20)
-            };
-
-            _lblUserRole = new Label
-            {
-                Text = $"● {rolMetni}",
-                Font = new Font("Segoe UI", 8F),
-                ForeColor = AppTheme.SuccessAccent,
-                Location = new Point(60, 31),
-                Size = new Size(176, 18)
-            };
-
-            _btnLogout = new HopeButton
-            {
-                Text = "Oturumu Kapat",
-                Size = new Size(220, 36),
-                Location = new Point(16, 62),
-                PrimaryColor = AppTheme.SidebarHover,
-                Font = new Font("Segoe UI", 9F, FontStyle.Bold)
-            };
-            _btnLogout.Click += (s, e) =>
-            {
-                this.DialogResult = DialogResult.Retry;
-                this.Close();
-            };
-
-            pnlBottomUser.Controls.AddRange(new Control[] { _pnlAvatar, _lblUserName, _lblUserRole, _btnLogout });
-            _pnlSidebar.Controls.Add(pnlBottomUser);
-
-            // 2. ÜST BAŞLIK ÇUBUĞU
-            _pnlTopBar = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 68,
-                BackColor = Color.White
-            };
-            AppTheme.EnableDoubleBuffer(_pnlTopBar);
-
-            var pnlTopBorder = new Panel
-            {
-                Dock = DockStyle.Bottom,
-                Height = 1,
-                BackColor = AppTheme.CardBorder
-            };
-            _pnlTopBar.Controls.Add(pnlTopBorder);
-
-            _lblPageHeader = new Label
-            {
-                Text = "Genel Bakış",
-                Font = new Font("Segoe UI", 14F, FontStyle.Bold),
-                ForeColor = AppTheme.TextPrimary,
-                Location = new Point(26, 12),
-                AutoSize = true,
-                UseMnemonic = false // "&" işareti görünsün
-            };
-
-            _lblPageSubtitle = new Label
-            {
-                Text = "Akademik performans özeti ve günlük takip ekranı",
-                Font = new Font("Segoe UI", 8.5F),
-                ForeColor = AppTheme.TextSecondary,
-                Location = new Point(27, 39),
-                AutoSize = true,
-                UseMnemonic = false
-            };
-
-            _lblDateBadge = new Label
-            {
-                Text = $"▣  {DateTime.Now:dd MMMM yyyy, dddd}",
-                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
-                ForeColor = AppTheme.TextPrimary,
-                BackColor = AppTheme.CanvasBg,
-                Padding = new Padding(12, 6, 12, 6),
-                AutoSize = true
-            };
-
-            _pnlTopBar.Controls.AddRange(new Control[] { _lblPageHeader, _lblPageSubtitle, _lblDateBadge });
-            _pnlTopBar.Resize += (s, e) =>
-            {
-                _lblDateBadge.Location = new Point(_pnlTopBar.Width - _lblDateBadge.Width - 26, 20);
-            };
-
-            // 3. ANA İÇERİK ALANI
-            _pnlContent = new Panel
-            {
-                Dock = DockStyle.Fill,
-                BackColor = AppTheme.CanvasBg,
-                Padding = new Padding(20)
-            };
-            AppTheme.EnableDoubleBuffer(_pnlContent);
-
-            this.Controls.Add(_pnlContent);
-            this.Controls.Add(_pnlTopBar);
-            this.Controls.Add(_pnlSidebar);
-
-            OpenDashboardOverview();
-        }
-
-        private static string GetInitials(string fullName)
-        {
-            var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length >= 2) return $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant();
-            return fullName.Length >= 2 ? fullName[..2].ToUpperInvariant() : "ÖT";
-        }
-
-        private void ToggleSidebar()
-        {
-            _pnlSidebar.SuspendLayout();
-            _isSidebarCollapsed = !_isSidebarCollapsed;
-
-            if (_isSidebarCollapsed)
-            {
-                _pnlSidebar.Width = 74;
-                _lblBrandIcon.Visible = false;
-                _lblBrand.Visible = false;
-                _lblProBadge.Visible = false;
-                _lblMenuSection.Visible = false;
-                _lblUserName.Visible = false;
-                _lblUserRole.Visible = false;
-
-                _btnToggleSidebar.Text = "›";
-                _btnToggleSidebar.Size = new Size(44, 34);
-                _btnToggleSidebar.Location = new Point(15, 22);
-
-                _pnlAvatar.Location = new Point(19, 12);
-                _btnLogout.Text = "⏻";
-                _btnLogout.Size = new Size(44, 36);
-                _btnLogout.Location = new Point(15, 62);
-
-                foreach (var item in _navItems)
-                {
-                    item.Btn.Text = item.Icon;
-                    item.Btn.Size = new Size(44, 38);
-                    item.Btn.Location = new Point(15, item.Btn.Location.Y);
-                }
+                form.TopLevel = false;
+                form.FormBorderStyle = FormBorderStyle.None;
+                form.Dock = DockStyle.Fill;
+                _contentHost.Controls.Add(form);
+                form.Show();
             }
             else
             {
-                _pnlSidebar.Width = 252;
-                _lblBrandIcon.Visible = true;
-                _lblBrand.Visible = true;
-                _lblProBadge.Visible = true;
-                _lblMenuSection.Visible = true;
-                _lblUserName.Visible = true;
-                _lblUserRole.Visible = true;
-
-                _btnToggleSidebar.Text = "‹";
-                _btnToggleSidebar.Size = new Size(28, 28);
-                _btnToggleSidebar.Location = new Point(214, 22);
-
-                _pnlAvatar.Location = new Point(16, 12);
-                _btnLogout.Text = "Oturumu Kapat";
-                _btnLogout.Size = new Size(220, 36);
-                _btnLogout.Location = new Point(16, 62);
-
-                foreach (var item in _navItems)
-                {
-                    item.Btn.Text = $"{item.Icon}  {item.Label}";
-                    item.Btn.Size = new Size(220, 38);
-                    item.Btn.Location = new Point(16, item.Btn.Location.Y);
-                }
+                next.Dock = DockStyle.Fill;
+                _contentHost.Controls.Add(next);
+                next.Show();
             }
 
-            _pnlSidebar.ResumeLayout(true);
+            _activeView = next;
+            if (isNew && KeepAliveTitles.Contains(title))
+                _keepAlive[title] = next;
+
+            _lblPageTitle.Text = title;
+            foreach (var (btn, _, _, _) in _menuItems)
+                StyleMenuButton(btn, btn == activeBtn);
+
+            if (recordHistory && _currentTitle is not null && _currentTitle != title
+                && (_history.Count == 0 || _history.Peek() != _currentTitle))
+                _history.Push(_currentTitle);
+            _currentTitle = title;
+            UpdateBackButton();
         }
-
-        private void AddMenuButton(string key, string icon, string label, ref int topY, Action onClick, bool isDefaultActive = false)
+        catch (UnauthorizedAccessException ex)
         {
-            var btn = new HopeButton
-            {
-                Text = $"{icon}  {label}",
-                Location = new Point(16, topY),
-                Size = new Size(220, 38),
-                PrimaryColor = isDefaultActive ? AppTheme.SidebarActive : AppTheme.SidebarBg,
-                Font = new Font("Segoe UI", 9.5F, isDefaultActive ? FontStyle.Bold : FontStyle.Regular)
-            };
-
-            btn.Click += (s, e) =>
-            {
-                SetActiveMenuButton(btn);
-                onClick();
-            };
-
-            _navItems.Add((key, btn, icon, label));
-            _pnlSidebar.Controls.Add(btn);
-            topY += 42;
+            MessageBox.Show(ex.Message, "Yetki", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
-
-        private void SetActiveMenuButton(HopeButton activeBtn)
+        catch (Exception ex)
         {
-            foreach (var item in _navItems)
-            {
-                bool isSelected = item.Btn == activeBtn;
-                item.Btn.PrimaryColor = isSelected ? AppTheme.SidebarActive : AppTheme.SidebarBg;
-                item.Btn.Font = new Font("Segoe UI", 9.5F, isSelected ? FontStyle.Bold : FontStyle.Regular);
-            }
-        }
-
-        // Önbellekli sayfa gösterici: içerik alanında aynı anda tek ekran durur
-        private void ShowView(string key, string title, string subtitle, Func<UserControl> factory)
-        {
-            _lblPageHeader.Text = title;
-            _lblPageSubtitle.Text = subtitle;
-
-            if (!_viewCache.TryGetValue(key, out var targetView))
-            {
-                targetView = factory();
-                AppTheme.EnableDoubleBuffer(targetView);
-                GridPolish.Apply(targetView); // Tüm tabloları ortak görünüme getirir
-                targetView.Dock = DockStyle.Fill;
-                _viewCache[key] = targetView;
-            }
-
-            if (!_pnlContent.Controls.Contains(targetView))
-            {
-                _pnlContent.SuspendLayout();
-                _pnlContent.Controls.Clear(); // Ekranları silmez, yalnızca panelden çıkarır
-                _pnlContent.Controls.Add(targetView);
-                _pnlContent.ResumeLayout(true);
-                _pnlContent.Invalidate(true); // Önceki ekranın izleri temizlensin
-            }
-        }
-
-        private void RemoveView(string key)
-        {
-            if (!_viewCache.TryGetValue(key, out var view)) return;
-
-            ReleaseGrids(view);
-            _viewCache.Remove(key);
-            _pnlContent.Controls.Remove(view);
-            view.Dispose();
-        }
-
-        protected override void OnFormClosing(FormClosingEventArgs e)
-        {
-            base.OnFormClosing(e);
-            if (!e.Cancel)
-                ReleaseGrids(this);
-        }
-
-        // Tablolar silinirken oluşan ArgumentOutOfRangeException'ı önler
-        private static void ReleaseGrids(Control parent)
-        {
-            foreach (Control child in parent.Controls)
-            {
-                if (child is DataGridView grid)
-                {
-                    grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
-                    grid.DataSource = null;
-                }
-                else
-                {
-                    ReleaseGrids(child);
-                }
-            }
-        }
-
-        private void NavigateToKey(string key, Action openAction)
-        {
-            var nav = _navItems.Find(b => b.Key == key);
-            if (nav.Btn != null) SetActiveMenuButton(nav.Btn);
-            openAction();
-        }
-
-        private void OpenDashboardOverview()
-        {
-            // Özet veriler güncel kalsın diye eski panel silinip yeniden oluşturulur
-            RemoveView("DASH");
-            ShowView("DASH", "Genel Bakış", "Akademik performans özeti, günlük hedefler ve hızlı erişim", () =>
-            {
-                var dashService = ServiceFactory.CreateDashboardService(_connectionString);
-                return new UcDashboardOverview(dashService, _currentUser, target =>
-                {
-                    if (target == "AI") NavigateToKey("AI", OpenAiQuizEngine);
-                    else if (target == "EXAM") NavigateToKey("EXAM", OpenMockExams);
-                    else if (target == "PLAN") NavigateToKey("PLAN", OpenStudyPlan);
-                    else if (target == "FOCUS") NavigateToKey("FOCUS", OpenFocusTimer);
-                });
-            });
-        }
-
-        private void OpenStudentManagement()
-        {
-            ShowView("STUDENTS", "Öğrenci Yönetimi", "Öğrenci profilleri, hedef sınav türleri ve koçluk eşleştirmeleri", () =>
-            {
-                var studentService = ServiceFactory.CreateStudentManagementService(_connectionString);
-                return new UcStudentManagement(studentService, _currentUser);
-            });
-        }
-
-        private void OpenStudyPlan()
-        {
-            ShowView("PLAN", "Haftalık Çalışma Programı", "7 günlük Kanban görev panosu, ilerleme durumu ve gün erteleme", () =>
-            {
-                var planService = ServiceFactory.CreateStudyPlanService(_connectionString);
-                return new UcStudyPlan(planService, _currentUser);
-            });
-        }
-
-        private void OpenCurriculumTracker()
-        {
-            ShowView("CURRICULUM", "Konu İlerlemesi & Müfredat Takibi", "TYT / AYT ders bazlı konu tamamlama oranları ve müfredat yönetimi", () =>
-            {
-                var curriculumService = ServiceFactory.CreateCurriculumService(_connectionString);
-                return new UcCurriculumTracker(curriculumService, _currentUser);
-            });
-        }
-
-        private void OpenQuestionAndMistake()
-        {
-            ShowView("MISTAKE", "Soru Takip Çizelgesi & Hata Defteri", "Günlük çözülen soru istatistikleri ve yanlış soru çözüm arşivi", () =>
-            {
-                var service = ServiceFactory.CreateQuestionAndMistakeService(_connectionString);
-                return new UcQuestionAndMistake(service, _currentUser);
-            });
-        }
-
-        private void OpenAiQuizEngine()
-        {
-            ShowView("AI", "Yapay Zekâ Soru Üret & Çöz", "Sınav formatına ve zorluk seviyesine özel anlık soru üretimi", () =>
-            {
-                var quizService = ServiceFactory.CreateAiQuizService(_connectionString, _geminiApiKey);
-                return new UcAiQuizEngine(quizService, _currentUser);
-            });
-        }
-
-        private void OpenMockExams()
-        {
-            ShowView("EXAM", "Deneme Sınavı & Net Analizi", "TYT, AYT ve LGS net takibi, ortalama ve gelişim analizi", () =>
-            {
-                var examService = ServiceFactory.CreateMockExamService(_connectionString);
-                return new UcMockExams(examService, _currentUser);
-            });
-        }
-
-        private void OpenLibraryTracker()
-        {
-            ShowView("LIBRARY", "Kitaplığım & Okuma Takibi", "Okuma hedefleri, sayfa ilerlemesi ve koç kitap önerileri", () =>
-            {
-                var libraryService = ServiceFactory.CreateLibraryService(_connectionString);
-                return new UcLibraryTracker(libraryService, _currentUser);
-            });
-        }
-
-        private void OpenFocusTimer()
-        {
-            ShowView("FOCUS", "Odaklanma Modu & Başarı Rozetleri", "Pomodoro çalışma sayacı, günlük odak süresi ve oyunlaştırma rozetleri", () =>
-            {
-                var focusService = ServiceFactory.CreateFocusGamificationService(_connectionString);
-                return new UcFocusTimer(focusService, _currentUser);
-            });
-        }
-
-        private void OpenProfileSettings()
-        {
-            ShowView("PROFILE", "Profil & Hesap Ayarları", "Kullanıcı kimlik bilgileri, rol yetkileri ve güvenlik yönetimi", () =>
-            {
-                var profileService = ServiceFactory.CreateProfileService(_connectionString);
-                return new UcProfileSettings(profileService, _currentUser, newName =>
-                {
-                    _lblUserName.Text = newName;
-                    _lblAvatar.Text = GetInitials(newName);
-                });
-            });
+            MessageBox.Show("Bölüm açılamadı:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
-}   
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            foreach (var view in _keepAlive.Values)
+                view.Dispose();
+            _keepAlive.Clear();
+        }
+        base.Dispose(disposing);
+    }
+
+    private static void StyleMenuButton(Button btn, bool active)
+    {
+        if (active)
+        {
+            UiTheme.StyleFlatButton(btn, UiTheme.OrangeAccent, Color.White,
+                new Font("Segoe UI", 9.5f, FontStyle.Bold));
+        }
+        else
+        {
+            UiTheme.StyleFlatButton(btn, UiTheme.Sidebar, UiTheme.MenuText,
+                new Font("Segoe UI", 9.5f, FontStyle.Regular));
+        }
+    }
+
+    private static Control Placeholder() => new Label
+    {
+        Text = "Bu bölüm henüz taşınmadı.",
+        TextAlign = ContentAlignment.MiddleCenter
+    };
+}
