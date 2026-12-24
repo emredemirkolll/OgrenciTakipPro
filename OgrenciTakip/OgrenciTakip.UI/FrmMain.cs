@@ -170,14 +170,14 @@ public class FrmMain : Form
         }
         else if (session.IsStudent)
         {
-            AddMenuItem("🤖", "AI Soru Üret ve Çöz", Placeholder);
+            AddMenuItem("🤖", "AI Soru Üret ve Çöz", () => new FrmAiQuiz(services.Catalog, services.AiQuiz, session));
             AddMenuItem("📘", "Konu İlerlemesi", () => new FrmTopicProgress(services.Planner, session));
             AddMenuItem("📅", "Programım", () => new FrmPlanner(services.Planner, services.Catalog, services.Students, session));
             AddMenuItem("⏱️", "Günlük Soru Takibi", () => new FrmStudy(services.Catalog, services.Study, session));
             AddMenuItem("📊", "Denemelerim", () => new FrmExams(services.Exams, session));
             AddMenuItem("📈", "Performans Raporu", () => new FrmPerformanceReport(services.Study, services.Planner, session));
             AddMenuItem("📕", "Hata Defteri", () => new FrmMistakes(services.Planner, session));
-            AddMenuItem("⏳", "Pomodoro", Placeholder);
+            AddMenuItem("⏳", "Pomodoro", () => new FrmPomodoro(services.Catalog, services.Study, session));
             AddMenuItem("💬", "Koçluk", () => new FrmCoaching(services.Planner, services.Students, session));
             AddMenuItem("📢", "Duyurular", () => new FrmAnnouncements(services.Planner, session));
             AddMenuItem("⚙️", "Ayarlar", () => new FrmSettings(services.Planner, services.Auth, session));
@@ -351,10 +351,4 @@ public class FrmMain : Form
                 new Font("Segoe UI", 9.5f, FontStyle.Regular));
         }
     }
-
-    private static Control Placeholder() => new Label
-    {
-        Text = "Bu bölüm henüz taşınmadı.",
-        TextAlign = ContentAlignment.MiddleCenter
-    };
 }
